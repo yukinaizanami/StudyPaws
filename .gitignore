@@ -1,0 +1,33 @@
+# Signing keys & secrets (never commit these)
+*.jks
+*.keystore
+*.p12
+*.idsig
+signing.properties
+local.properties
+.env
+
+# Build outputs & binaries
+build/
+desktop/www/
+StudyPaws.apk
+StudyPaws.exe
+StudyPaws-linux
+*.apk
+*.aab
+*.exe
+*.out
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*~
+*.swp
+.idea/
+.vscode/

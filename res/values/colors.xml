@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_night">#FF0F1020</color>
+    <color name="accent_lavender">#FFB794F4</color>
+    <color name="status_bar">#FF0F1020</color>
+</resources>
