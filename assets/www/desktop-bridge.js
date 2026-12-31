@@ -13,17 +13,50 @@
     window.webkit.messageHandlers.studypaws
   );
 
-  // Detect Go Windows/Desktop backend via query/hostname (served on 127.0.0.1 / localhost with /api/ping)
-  const isLocalHostApp = !!(
-    window.__SP_DESKTOP_MODE__ ||
-    (location.protocol === 'http:' && (location.hostname === '127.0.0.1' || location.hostname === 'localhost'))
-  );
+  // Detect Go Windows/Desktop backend ONLY when explicitly injected by Go host
+  const isLocalHostApp = !!window.__SP_DESKTOP_MODE__;
 
   window.SP_PLATFORM = isGtkWebKit ? 'arch' : (isLocalHostApp ? 'windows' : 'web');
 
   let focusLocked = false;
   let backupCache = typeof window.__spInitBackup === 'string' ? window.__spInitBackup : '';
   let backendAvailable = isLocalHostApp;
+  let wakeLockWanted = false;
+  let wakeLockSentinel = null;
+  let deferredInstallPrompt = null;
+
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    if (typeof window.__spOnInstallable === 'function') window.__spOnInstallable(true);
+  });
+  window.addEventListener('appinstalled', () => {
+    deferredInstallPrompt = null;
+    if (typeof window.__spOnInstallable === 'function') window.__spOnInstallable(false);
+  });
+
+  function syncWebWakeLock() {
+    if (window.SP_PLATFORM !== 'web') return;
+    try {
+      if (wakeLockWanted && !document.hidden && 'wakeLock' in navigator && navigator.wakeLock.request) {
+        if (!wakeLockSentinel) {
+          navigator.wakeLock.request('screen')
+            .then(sentinel => {
+              wakeLockSentinel = sentinel;
+              sentinel.addEventListener('release', () => { wakeLockSentinel = null; });
+            })
+            .catch(() => {});
+        }
+      } else if (!wakeLockWanted && wakeLockSentinel) {
+        wakeLockSentinel.release().catch(() => {});
+        wakeLockSentinel = null;
+      }
+    } catch (e) {}
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && wakeLockWanted) syncWebWakeLock();
+  });
 
   // Send JSON payload to GTK4/WebKit6 Python host
   function postGtk(type, payload) {
@@ -102,13 +135,39 @@
   function webNotify(title, body) {
     try {
       if (!('Notification' in window)) return;
+      const show = () => {
+        const n = new Notification(title, {
+          body,
+          icon: './icons/icon-192.png',
+          badge: './icons/icon-192.png',
+          tag: 'studypaws-phase'
+        });
+        n.onclick = () => {
+          try { window.focus(); } catch (e) {}
+          n.close();
+        };
+      };
       if (Notification.permission === 'granted') {
-        new Notification(title, { body });
+        show();
       } else if (Notification.permission !== 'denied') {
         Notification.requestPermission().then(p => {
-          if (p === 'granted') new Notification(title, { body });
+          if (p === 'granted') show();
         }).catch(() => {});
       }
+    } catch (e) {}
+  }
+
+  function copyFallback(text) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
     } catch (e) {}
   }
 
@@ -121,7 +180,12 @@
     },
 
     updateTimerNotificationLocked(title, text, running, locked) {
-      document.title = running ? `${title} • StudyPaws` : 'StudyPaws';
+      if (running && title) {
+        const clean = String(title).replace(/^StudyPaws\s*—\s*/, '');
+        document.title = `${clean} • StudyPaws`;
+      } else {
+        document.title = 'StudyPaws';
+      }
       if (isGtkWebKit) {
         postGtk('timerUpdate', { title, text, running: !!running, locked: !!locked });
       } else if (isLocalHostApp) {
@@ -141,9 +205,13 @@
     },
 
     isFocusLocked() { return focusLocked; },
+    isFullscreen() { return !!document.fullscreenElement; },
+    requestFullscreen() { enterFullscreen(); },
 
     emergencyExit(minimizeApp) {
       focusLocked = false;
+      wakeLockWanted = false;
+      syncWebWakeLock();
       exitFullscreen();
       if (isGtkWebKit) {
         postGtk('emergencyExit', { minimize: !!minimizeApp });
@@ -160,6 +228,20 @@
         postGtk('timerStop', {});
       } else if (isLocalHostApp) {
         postApi('/api/timer-stop', {});
+      }
+    },
+
+    requestNotificationPermission() {
+      try {
+        if (window.SP_PLATFORM !== 'web' || !('Notification' in window)) {
+          return Promise.resolve('unsupported');
+        }
+        if (Notification.permission === 'granted' || Notification.permission === 'denied') {
+          return Promise.resolve(Notification.permission);
+        }
+        return Notification.requestPermission().catch(() => Notification.permission);
+      } catch (e) {
+        return Promise.resolve('unsupported');
       }
     },
 
@@ -180,6 +262,9 @@
         postGtk('keepAwake', { keepOn: !!keepOn });
       } else if (isLocalHostApp) {
         postApi('/api/keep-awake', { keepOn: !!keepOn });
+      } else {
+        wakeLockWanted = !!keepOn;
+        syncWebWakeLock();
       }
     },
     scheduleBreakReturn(endTimeMs) {
@@ -198,6 +283,8 @@
         postGtk('returnToApp', {});
       } else if (isLocalHostApp) {
         postApi('/api/return-to-app', {});
+      } else {
+        try { window.focus(); } catch (e) {}
       }
     },
     startLanRelay() {
@@ -248,7 +335,7 @@
       } else if (isLocalHostApp) {
         postApi('/api/open-url', { url: target });
       } else {
-        window.open(target, '_blank', 'noopener');
+        window.open(target, '_blank', 'noopener,noreferrer');
       }
     },
 
@@ -258,11 +345,37 @@
 
     shareText(text) {
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).catch(() => {});
+        navigator.clipboard.writeText(text).catch(() => copyFallback(text));
+      } else {
+        copyFallback(text);
       }
       if (isGtkWebKit) {
         postGtk('copyText', { text });
       }
+    },
+
+    nativeShare(payload) {
+      if (window.SP_PLATFORM === 'web' && navigator.share) {
+        return navigator.share(payload).then(() => true).catch(() => false);
+      }
+      return Promise.resolve(false);
+    },
+
+    canInstallPWA() { return !!deferredInstallPrompt; },
+    isStandalonePWA() {
+      return !!(
+        (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+        window.navigator.standalone === true
+      );
+    },
+    promptInstallPWA() {
+      if (!deferredInstallPrompt) return Promise.resolve('unavailable');
+      const p = deferredInstallPrompt;
+      deferredInstallPrompt = null;
+      return p.prompt()
+        .then(() => p.userChoice)
+        .then(choice => (choice && choice.outcome) || 'dismissed')
+        .catch(() => 'error');
     },
 
     saveBackup(json) {

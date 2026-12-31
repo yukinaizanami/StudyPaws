@@ -2,8 +2,25 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>StudyPaws</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Study Post — Cozy Focus Timer &amp; Lo-Fi Studio</title>
+  <meta name="description" content="Study Post v1.6.7 — A calm, offline-first focus timer with Allowlist mode, Focus Buddy, built-in lo-fi studio, and break-only study rooms." />
+  <meta name="theme-color" content="#110d1e" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Study Post" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="Study Post — Cozy Focus Timer &amp; Lo-Fi Studio" />
+  <meta property="og:description" content="Free, offline-first focus timer with Allowlist mode, Focus Buddy, lo-fi synth studio, and break-only study rooms." />
+  <meta property="og:image" content="https://yukinaizanami.github.io/StudyPaws/og-preview.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="StudyPaws — Cozy Focus Timer &amp; Lo-Fi Studio" />
+  <meta name="twitter:description" content="Free, offline-first focus timer with a built-in lo-fi synth studio, break-only study rooms, and a pet buddy." />
+  <meta name="twitter:image" content="https://yukinaizanami.github.io/StudyPaws/og-preview.png" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body class="wp-sakura">
@@ -43,7 +60,7 @@
         <span class="g-dot">G</span>
         <span id="welcomeGmailLabel">Sign in with Gmail</span>
       </button>
-      <div class="welcome-platform-tag" id="welcomePlatformTag">StudyPaws Focus Studio</div>
+      <div class="welcome-platform-tag" id="welcomePlatformTag">Study Post v1.6.7 • Focus Studio</div>
     </div>
   </div>
 
@@ -52,13 +69,17 @@
     <!-- Top Header Bar -->
     <header class="top-bar">
       <div class="brand-chip" id="openProfileQuick">
-        <span class="brand-dot" id="headerPetEmoji">🐱</span>
+        <img src="./icons/icon-192.png" alt="Study Post" class="brand-app-icon" />
+        <span class="brand-dot hidden" id="headerPetEmoji">🐱</span>
         <div class="brand-meta">
-          <div class="brand-name" id="headerGreeting">StudyPaws</div>
+          <div class="brand-name" id="headerGreeting">Study Post</div>
           <div class="brand-sub" id="headerGoalStatus">0m / 3h goal</div>
         </div>
       </div>
       <div class="top-actions">
+        <button class="icon-btn hidden" id="btnWebAppsModal" title="Install Web App &amp; Downloads" aria-label="Install Web App and Downloads">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>
+        </button>
         <button class="icon-btn" id="btnWallpaperModal" title="Wallpapers" aria-label="Wallpapers">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5L5 20"/></svg>
         </button>
@@ -84,12 +105,21 @@
             <span id="strictLockText">🔒 Strict Focus Lock active — app stays locked until break</span>
             <strong id="strictLockCountdown">30:00</strong>
           </div>
-          <button type="button" id="btnEmergencyExit" class="emergency-exit-btn">🚨 Emergency Exit</button>
+          <div class="strict-lock-actions">
+            <button type="button" id="btnReenterFullscreen" class="reenter-fs-btn hidden">⛶ Return to Fullscreen</button>
+            <button type="button" id="btnEmergencyExit" class="emergency-exit-btn">🚨 Emergency Exit</button>
+          </div>
         </div>
         <div id="breakFreeBanner" class="break-free-banner hidden">
           <div class="break-free-top">
             <span id="breakFreeText">☕ Break active — free to use other apps! Auto-return in</span>
             <strong id="breakFreeCountdown">05:00</strong>
+          </div>
+        </div>
+        <div id="emergencyUnlockBanner" class="break-free-banner hidden">
+          <div class="break-free-top">
+            <span>⏳ 2-Minute Emergency Unlock active — re-locking in</span>
+            <strong id="emergencyUnlockCountdown">02:00</strong>
           </div>
         </div>
 
@@ -180,6 +210,31 @@
           <button class="preset-btn" data-focus="50" data-break="10" data-long="20">50 / 10</button>
           <button class="preset-btn" data-focus="60" data-break="15" data-long="30">60 / 15</button>
           <button class="preset-btn custom-btn" id="btnCustomHoursPreset">+ Hours</button>
+        </div>
+
+        <!-- Break Wellness Card (visible during breaks) -->
+        <div id="breakWellnessCard" class="glass-card break-wellness-card hidden">
+          <div class="card-head-row" style="margin-bottom:8px;">
+            <h3>☕ Break Wellness</h3>
+            <span class="soft-chip">No scrolling!</span>
+          </div>
+          <div class="wellness-grid">
+            <div class="wellness-pill">💧 Drink Water</div>
+            <div class="wellness-pill">🧘 Stretch Shoulders</div>
+            <div class="wellness-pill">👀 20-20-20 Eye Rest</div>
+          </div>
+        </div>
+
+        <!-- Allowlist Mode Card -->
+        <div id="allowlistCard" class="glass-card allowlist-card">
+          <div class="card-head-row" style="margin-bottom:6px;">
+            <div>
+              <h3>🛡️ Allowlist Mode</h3>
+              <p class="micro-sub">Helpful apps stay open • Distractions blocked during focus</p>
+            </div>
+            <button type="button" class="mini-chip-btn" id="btnConfigAllowlist">Configure</button>
+          </div>
+          <div class="allowlist-grid" id="allowlistLauncherGrid"></div>
         </div>
       </section>
 
@@ -508,6 +563,13 @@
           <h3>Studio Preferences</h3>
           <div class="pref-row">
             <div>
+              <div class="pref-title">☀️ Light Mode</div>
+              <div class="pref-sub">Switch between calm dark and soft light theme</div>
+            </div>
+            <label class="switch"><input type="checkbox" id="prefLightMode" /><span></span></label>
+          </div>
+          <div class="pref-row">
+            <div>
               <div class="pref-title">🔒 Strict Focus Lock (No Exit)</div>
               <div class="pref-sub">Pins app during Focus • Unlocks freely on Break</div>
             </div>
@@ -554,6 +616,52 @@
               <div class="pref-sub" id="prefWpName">Midnight Sakura (Animated)</div>
             </div>
             <span class="chevron">›</span>
+          </div>
+          <div class="pref-row clickable hidden" id="prefWebNotifsRow">
+            <div>
+              <div class="pref-title">Browser Notifications</div>
+              <div class="pref-sub" id="prefWebNotifsStatus">Tap to enable break &amp; focus alerts</div>
+            </div>
+            <button type="button" class="mini-chip-btn" id="btnEnableWebNotifs">Enable</button>
+          </div>
+          <div class="pref-row clickable hidden" id="btnOpenWebAppsFromProfile">
+            <div>
+              <div class="pref-title">Install Web App &amp; Desktop / APK</div>
+              <div class="pref-sub" id="prefWebAppSub">Offline PWA + Android, Windows &amp; Linux downloads</div>
+            </div>
+            <span class="chevron">›</span>
+          </div>
+        </div>
+
+        <!-- Backup & Restore -->
+        <div class="glass-card backup-card">
+          <div class="card-head-row" style="margin-bottom:6px;">
+            <div>
+              <h3>Backup &amp; Portable Save</h3>
+              <p class="micro-sub">Transfer XP, pet buddy, stats &amp; rooms between devices</p>
+            </div>
+          </div>
+          <div class="backup-actions-row">
+            <input type="file" id="importBackupInput" accept="application/json,.json" hidden />
+            <button type="button" class="mini-chip-btn accent" id="btnExportBackup">⬇ Export Backup (.json)</button>
+            <button type="button" class="mini-chip-btn" id="btnImportBackup">⬆ Restore Backup</button>
+          </div>
+        </div>
+
+        <!-- About Study Post v1.6.7 -->
+        <div class="glass-card about-card">
+          <div class="about-head">
+            <img src="./icons/icon-192.png" alt="Study Post" class="about-app-icon" />
+            <div>
+              <h3>Study Post <span class="soft-chip">v1.6.7</span></h3>
+              <p class="micro-sub">By Yukina Izanami • Focus Timer, Allowlist &amp; Study Rooms</p>
+            </div>
+          </div>
+          <div class="about-links-grid">
+            <a class="about-link-btn" href="https://t.me/Yukinaizanami" target="_blank" rel="noopener noreferrer">✈️ Telegram</a>
+            <a class="about-link-btn" href="https://www.instagram.com/yukinaizanami" target="_blank" rel="noopener noreferrer">📸 Instagram</a>
+            <a class="about-link-btn coffee" href="https://buymeacoffee.com/yukinaizanami" target="_blank" rel="noopener noreferrer">☕ Buy Me a Coffee</a>
+            <a class="about-link-btn" href="https://github.com/yukinaizanami" target="_blank" rel="noopener noreferrer">💻 GitHub</a>
           </div>
         </div>
 
@@ -715,9 +823,9 @@
       </div>
       <div class="modal-body">
         <div class="relay-host-box" id="relayHostBox">
-          <div class="relay-host-title">📡 Host a Live Room on Wi-Fi / LAN</div>
-          <p class="sub-text" style="margin:4px 0 8px;">Start the built-in relay server on this device (.exe / Linux), then share the URL with friends on phones (.apk) or laptops!</p>
-          <div class="form-row-2">
+          <div class="relay-host-title" id="relayHostTitle">📡 Host a Live Room on Wi-Fi / LAN</div>
+          <p class="sub-text" id="relayHostDesc" style="margin:4px 0 8px;">Start the built-in relay server on this device (.exe / Linux), then share the URL with friends on phones (.apk) or laptops!</p>
+          <div class="form-row-2" id="relayHostBtnRow">
             <button type="button" class="btn-primary-full" id="btnHostLanRelay">Start Room Host</button>
             <button type="button" class="mini-chip-btn hidden" id="btnStopLanRelay">Stop Host</button>
           </div>
@@ -759,7 +867,7 @@
         </div>
         <button type="button" class="btn-primary-full" id="btnConfirmQuickGmail">Continue with Gmail</button>
 
-        <details class="oauth-details">
+        <details class="oauth-details" id="gmailOauthSection">
           <summary>Verified Google OAuth 2.0 (Optional — Desktop .exe / Linux)</summary>
           <div class="form-group" style="margin-top:8px;">
             <label>Google Cloud OAuth Desktop Client ID</label>
@@ -897,13 +1005,148 @@
         <p class="emergency-copy">
           Need to leave right away? Emergency Exit will release Strict Focus Lock, unpin the app, and stop this session (no XP is awarded for an incomplete sprint).
         </p>
-        <p class="emergency-tip">
+        <p class="emergency-tip" id="emergencyTipText">
           Tip: You can also tap the Back button <strong>5 times quickly</strong> or use <strong>Emergency Exit</strong> on the notification bar.
         </p>
         <div class="emergency-actions">
+          <button type="button" class="btn-emergency-secondary" id="btnEmergencyTwoMin">⏳ 2-Minute Emergency Unlock (1/session)</button>
           <button type="button" class="btn-emergency-primary" id="btnConfirmEmergencyMinimize">Unlock &amp; Minimize App</button>
           <button type="button" class="btn-emergency-secondary" id="btnConfirmEmergencyStay">Just Unlock Focus</button>
           <button type="button" class="mini-chip-btn" data-close="modal-emergency">Cancel — Stay Focused</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Focus Buddy Block Screen Modal -->
+    <div id="modal-buddy-block" class="modal-sheet hidden">
+      <div class="modal-head">
+        <h3>🛡️ Blocked During Focus</h3>
+        <button class="modal-close" data-close="modal-buddy-block">✕</button>
+      </div>
+      <div class="modal-body" style="text-align:center;">
+        <div style="font-size:2.4rem;margin-bottom:8px;">🐾</div>
+        <h4 id="buddyBlockAppName" style="margin-bottom:6px;">Instagram is blocked</h4>
+        <p class="emergency-copy" id="buddyBlockMessage">
+          Focus Buddy says: "Not now, let's finish this session."
+        </p>
+        <div class="emergency-actions">
+          <button type="button" class="btn-primary-full" data-close="modal-buddy-block">Back to Focus</button>
+          <button type="button" class="mini-chip-btn" id="btnBlockUseEmergency">Use 2-Min Emergency Unlock</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Allowlist Configuration Modal -->
+    <div id="modal-allowlist" class="modal-sheet hidden">
+      <div class="modal-head">
+        <h3>🛡️ Configure Allowlist</h3>
+        <button class="modal-close" data-close="modal-allowlist">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="micro-sub" style="margin-bottom:10px;">Choose which helpful apps stay unlocked during Focus sessions:</p>
+        <div id="allowlistConfigList" class="allowlist-config-list"></div>
+        <button type="button" class="btn-primary-full" style="margin-top:12px;" data-close="modal-allowlist">Done</button>
+      </div>
+    </div>
+
+    <!-- Built-in Quick Notes Modal -->
+    <div id="modal-quick-notes" class="modal-sheet hidden">
+      <div class="modal-head">
+        <h3>📝 Study Notes</h3>
+        <button class="modal-close" data-close="modal-quick-notes">✕</button>
+      </div>
+      <div class="modal-body">
+        <textarea id="quickNotesTextarea" class="quick-notes-area" rows="8" placeholder="Write formulas, study tasks, or quick reminders... (auto-saved)"></textarea>
+        <div class="micro-sub" id="quickNotesSavedLabel" style="margin-top:6px;">Saved locally</div>
+      </div>
+    </div>
+
+    <!-- Built-in Study Calculator Modal -->
+    <div id="modal-calculator" class="modal-sheet hidden">
+      <div class="modal-head">
+        <h3>🧮 Study Calculator</h3>
+        <button class="modal-close" data-close="modal-calculator">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="text" id="calcDisplay" class="calc-display" readonly value="0" />
+        <div class="calc-grid" id="calcGrid">
+          <button type="button" class="calc-btn fn" data-calc="C">C</button>
+          <button type="button" class="calc-btn fn" data-calc="(">(</button>
+          <button type="button" class="calc-btn fn" data-calc=")">)</button>
+          <button type="button" class="calc-btn op" data-calc="/">÷</button>
+          <button type="button" class="calc-btn" data-calc="7">7</button>
+          <button type="button" class="calc-btn" data-calc="8">8</button>
+          <button type="button" class="calc-btn" data-calc="9">9</button>
+          <button type="button" class="calc-btn op" data-calc="*">×</button>
+          <button type="button" class="calc-btn" data-calc="4">4</button>
+          <button type="button" class="calc-btn" data-calc="5">5</button>
+          <button type="button" class="calc-btn" data-calc="6">6</button>
+          <button type="button" class="calc-btn op" data-calc="-">−</button>
+          <button type="button" class="calc-btn" data-calc="1">1</button>
+          <button type="button" class="calc-btn" data-calc="2">2</button>
+          <button type="button" class="calc-btn" data-calc="3">3</button>
+          <button type="button" class="calc-btn op" data-calc="+">+</button>
+          <button type="button" class="calc-btn" data-calc="0">0</button>
+          <button type="button" class="calc-btn" data-calc=".">.</button>
+          <button type="button" class="calc-btn fn" data-calc="DEL">⌫</button>
+          <button type="button" class="calc-btn eq" data-calc="=">=</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Web App Install & Native Downloads Modal -->
+    <div id="modal-webapp" class="modal-sheet hidden">
+      <div class="modal-head">
+        <h3>Study Post v1.6.7 • Web &amp; Downloads</h3>
+        <button class="modal-close" data-close="modal-webapp">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="webapp-install-card">
+          <div class="webapp-install-head">
+            <img src="./icons/icon-192.png" alt="StudyPaws Icon" class="webapp-icon-thumb" />
+            <div>
+              <div class="webapp-card-title">StudyPaws Web Studio</div>
+              <div class="sub-text" id="webAppInstallStatus">Works offline in your browser • Zero ads or tracking</div>
+            </div>
+          </div>
+          <button type="button" class="btn-primary-full hidden" id="btnInstallPwa">Install StudyPaws App</button>
+          <p class="honest-note" id="webAppInstallGuide" style="margin-top:8px;">
+            Install tip: Use your browser's <strong>Install app</strong> / <strong>Add to Home Screen</strong> option to run StudyPaws in its own offline window!
+          </p>
+        </div>
+
+        <div class="webapp-downloads-section">
+          <div class="micro-label" style="margin-bottom:8px;">NATIVE APPS (OS-LEVEL FOCUS LOCK &amp; LAN RELAY)</div>
+          <div class="download-grid">
+            <a class="download-tile" href="https://github.com/yukinaizanami/StudyPaws/releases" target="_blank" rel="noopener noreferrer">
+              <span class="dl-ico">📱</span>
+              <div>
+                <strong>Android (.apk)</strong>
+                <span>Task-lock + timer notification</span>
+              </div>
+            </a>
+            <a class="download-tile" href="https://github.com/yukinaizanami/StudyPaws/releases" target="_blank" rel="noopener noreferrer">
+              <span class="dl-ico">🪟</span>
+              <div>
+                <strong>Windows (.exe)</strong>
+                <span>Topmost focus lock + LAN host</span>
+              </div>
+            </a>
+            <a class="download-tile" href="https://github.com/yukinaizanami/StudyPaws#running--building" target="_blank" rel="noopener noreferrer">
+              <span class="dl-ico">🐧</span>
+              <div>
+                <strong>Linux (GTK4 / Binary)</strong>
+                <span>Hyprland lock + LAN relay</span>
+              </div>
+            </a>
+            <a class="download-tile" href="https://github.com/yukinaizanami/StudyPaws" target="_blank" rel="noopener noreferrer">
+              <span class="dl-ico">💜</span>
+              <div>
+                <strong>Source Code (GPL-3.0)</strong>
+                <span>View on GitHub</span>
+              </div>
+            </a>
+          </div>
         </div>
       </div>
     </div>

@@ -2375,7 +2375,7 @@
     $('btnConfirmCreateRoom').onclick = () => {
       let code = ($('inputRoomCode').value || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
       if (!code) {
-        code = `PAWS-${Math.floor(100 + Math.random() * 900)}`;
+        code = `POST-${Math.floor(100 + Math.random() * 900)}`;
       }
       const name = ($('inputRoomName').value || '').trim() || `Study Room ${code}`;
       if (!state.rooms.some(r => r.code === code)) {
@@ -2391,12 +2391,12 @@
       saveState();
       closeAllModals();
       renderRooms();
-      if (state.relayUrl) connectRelay();
+      if (state.relayUrl) joinOrConnectRelay();
       showToast(`Entered room ${code}`, '✨');
     };
     $('btnShareRoom').onclick = () => {
       const relayInfo = state.relayUrl ? `\nLive Room URL: ${state.relayUrl}` : '';
-      const msg = `Study with me on StudyPaws! Room Code: ${state.activeRoomCode}${relayInfo} (Break-only chat & notes + Minecraft Lo-Fi!)`;
+      const msg = `Study with me on Study Post! Room Code: ${state.activeRoomCode}${relayInfo} (Break-only chat & notes!)`;
       if (Native && Native.shareText) Native.shareText(msg);
       else if (navigator.clipboard) navigator.clipboard.writeText(msg).catch(() => {});
       showToast(`Room ${state.activeRoomCode} invite copied!`, '📋');
@@ -2883,6 +2883,234 @@
       }
     }
     if (state.relayUrl) connectRelay();
+    initStudyPostUpgrades();
+  }
+
+  /* ── Study Post v1.6.7 Upgrades: Allowlist, 2m Emergency Unlock, Break Wellness, Notes, Calc, Light Mode, Room Sync ── */
+  function initStudyPostUpgrades() {
+    const ALLOWLIST_APPS = [
+      { id: 'ytmusic', name: 'YouTube Music', icon: '🎵', url: 'https://music.youtube.com', defaultAllowed: true },
+      { id: 'spotify', name: 'Spotify', icon: '🎧', url: 'https://open.spotify.com', defaultAllowed: true },
+      { id: 'notes', name: 'Notes', icon: '📝', builtin: 'notes', defaultAllowed: true },
+      { id: 'calculator', name: 'Calculator', icon: '🧮', builtin: 'calculator', defaultAllowed: true },
+      { id: 'instagram', name: 'Instagram', icon: '📸', url: 'https://www.instagram.com', defaultAllowed: false },
+      { id: 'tiktok', name: 'TikTok', icon: '🎬', url: 'https://www.tiktok.com', defaultAllowed: false },
+      { id: 'games', name: 'Games', icon: '🎮', url: 'https://poki.com', defaultAllowed: false },
+      { id: 'reddit', name: 'Reddit', icon: '💬', url: 'https://www.reddit.com', defaultAllowed: false }
+    ];
+
+    if (!state.allowlist) {
+      state.allowlist = {};
+      ALLOWLIST_APPS.forEach(a => { state.allowlist[a.id] = a.defaultAllowed; });
+      saveState();
+    }
+
+    let emergencyUsedThisSession = false;
+    let emergencyUnlockEndMs = 0;
+    let emergencyTimer = null;
+
+    function isEmergencyUnlockActive() {
+      return emergencyUnlockEndMs > Date.now();
+    }
+
+    function syncBreakAndEmergencyUI() {
+      const wellness = $('breakWellnessCard');
+      if (wellness) wellness.classList.toggle('hidden', !isBreakPhase());
+
+      const banner = $('emergencyUnlockBanner');
+      const countdown = $('emergencyUnlockCountdown');
+      if (banner && countdown) {
+        if (isEmergencyUnlockActive()) {
+          const left = Math.max(0, Math.ceil((emergencyUnlockEndMs - Date.now()) / 1000));
+          countdown.textContent = fmtMMSS(left);
+          banner.classList.remove('hidden');
+        } else {
+          banner.classList.add('hidden');
+        }
+      }
+    }
+
+    function grantTwoMinuteEmergencyUnlock() {
+      if (emergencyUsedThisSession) {
+        showToast('2-minute emergency unlock already used this session', '⚠️');
+        return;
+      }
+      emergencyUsedThisSession = true;
+      emergencyUnlockEndMs = Date.now() + 120000;
+      closeAllModals();
+      if (Native && Native.setFocusLock) {
+        try { Native.setFocusLock(false); } catch (e) {}
+      }
+      syncBreakAndEmergencyUI();
+      showToast('2-minute Emergency Unlock active — re-locks automatically', '⏳');
+      if (emergencyTimer) clearInterval(emergencyTimer);
+      emergencyTimer = setInterval(() => {
+        if (!isEmergencyUnlockActive()) {
+          clearInterval(emergencyTimer);
+          emergencyTimer = null;
+          emergencyUnlockEndMs = 0;
+          syncBreakAndEmergencyUI();
+          if (running && !isBreakPhase() && state.prefs.strictLock && Native && Native.setFocusLock) {
+            try { Native.setFocusLock(true); } catch (e) {}
+          }
+          showToast('Emergency unlock ended — back to Focus!', '🔒');
+        } else {
+          syncBreakAndEmergencyUI();
+        }
+      }, 500);
+    }
+
+    // Reset emergency allowance when starting a fresh focus session
+    const origStartTimer = $('btnStartPause');
+    if (origStartTimer) {
+      origStartTimer.addEventListener('click', () => {
+        if (!running && !isBreakPhase() && remainingSec >= phaseDurationSec('focus') - 2) {
+          emergencyUsedThisSession = false;
+        }
+      });
+    }
+
+    function openAllowedOrBlock(app) {
+      const allowed = !!state.allowlist[app.id];
+      const focusBlocking = running && !isBreakPhase() && !isEmergencyUnlockActive();
+      if (!allowed && focusBlocking) {
+        $('buddyBlockAppName').textContent = `${app.icon} ${app.name} is blocked`;
+        const leftText = fmtMMSS(remainingSec);
+        $('buddyBlockMessage').textContent = `Focus Buddy says: "Not now, let's finish this session." (${leftText} left)`;
+        if ($('btnBlockUseEmergency')) {
+          $('btnBlockUseEmergency').disabled = emergencyUsedThisSession;
+          $('btnBlockUseEmergency').textContent = emergencyUsedThisSession
+            ? 'Emergency Unlock Used This Session'
+            : 'Use 2-Min Emergency Unlock (1/session)';
+        }
+        openModal('modal-buddy-block');
+        return;
+      }
+      if (app.builtin === 'notes') {
+        openModal('modal-quick-notes');
+      } else if (app.builtin === 'calculator') {
+        openModal('modal-calculator');
+      } else if (app.url) {
+        window.open(app.url, '_blank', 'noopener,noreferrer');
+      }
+    }
+
+    function renderAllowlist() {
+      const grid = $('allowlistLauncherGrid');
+      if (grid) {
+        grid.innerHTML = '';
+        ALLOWLIST_APPS.forEach(app => {
+          const allowed = !!state.allowlist[app.id];
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `allowlist-item ${allowed ? '' : 'blocked'}`;
+          btn.innerHTML = `<span class="al-ico">${app.icon}</span><span>${escapeHtml(app.name)}</span><span class="al-tag">${allowed ? 'Allowed' : 'Blocked'}</span>`;
+          btn.onclick = () => openAllowedOrBlock(app);
+          grid.appendChild(btn);
+        });
+      }
+      const cfg = $('allowlistConfigList');
+      if (cfg) {
+        cfg.innerHTML = '';
+        ALLOWLIST_APPS.forEach(app => {
+          const row = document.createElement('div');
+          row.className = 'allowlist-config-row';
+          row.innerHTML = `<span>${app.icon} ${escapeHtml(app.name)}</span><label class="switch"><input type="checkbox" ${state.allowlist[app.id] ? 'checked' : ''} /><span></span></label>`;
+          const cb = row.querySelector('input');
+          cb.onchange = () => {
+            state.allowlist[app.id] = cb.checked;
+            saveState();
+            renderAllowlist();
+          };
+          cfg.appendChild(row);
+        });
+      }
+    }
+
+    if ($('btnConfigAllowlist')) $('btnConfigAllowlist').onclick = () => { renderAllowlist(); openModal('modal-allowlist'); };
+    if ($('btnEmergencyTwoMin')) $('btnEmergencyTwoMin').onclick = grantTwoMinuteEmergencyUnlock;
+    if ($('btnBlockUseEmergency')) $('btnBlockUseEmergency').onclick = grantTwoMinuteEmergencyUnlock;
+
+    // Quick Notes persistence
+    const notesArea = $('quickNotesTextarea');
+    if (notesArea) {
+      notesArea.value = localStorage.getItem('studypost_quick_notes') || '';
+      notesArea.addEventListener('input', () => {
+        localStorage.setItem('studypost_quick_notes', notesArea.value);
+        if ($('quickNotesSavedLabel')) $('quickNotesSavedLabel').textContent = `Saved at ${nowHHMM()}`;
+      });
+    }
+
+    // Working Study Calculator
+    let calcExpr = '';
+    const calcDisplay = $('calcDisplay');
+    const calcGrid = $('calcGrid');
+    if (calcGrid && calcDisplay) {
+      calcGrid.addEventListener('click', e => {
+        const btn = e.target.closest('[data-calc]');
+        if (!btn) return;
+        const val = btn.dataset.calc;
+        if (val === 'C') { calcExpr = ''; calcDisplay.value = '0'; return; }
+        if (val === 'DEL') { calcExpr = calcExpr.slice(0, -1); calcDisplay.value = calcExpr || '0'; return; }
+        if (val === '=') {
+          if (!calcExpr) return;
+          if (!/^[0-9+\-*/().\s]+$/.test(calcExpr)) { calcDisplay.value = 'Error'; calcExpr = ''; return; }
+          try {
+            const res = Function(`"use strict"; return (${calcExpr})`)();
+            calcExpr = Number.isFinite(res) ? String(Math.round(res * 1e8) / 1e8) : 'Error';
+            calcDisplay.value = calcExpr;
+            if (calcExpr === 'Error') calcExpr = '';
+          } catch (err) {
+            calcDisplay.value = 'Error';
+            calcExpr = '';
+          }
+          return;
+        }
+        calcExpr += val;
+        calcDisplay.value = calcExpr;
+      });
+    }
+
+    // Light / Dark Mode toggle
+    const lightToggle = $('prefLightMode');
+    function applyLightTheme() {
+      document.body.classList.toggle('light-theme', !!(state.prefs && state.prefs.lightMode));
+      if (lightToggle) lightToggle.checked = !!(state.prefs && state.prefs.lightMode);
+    }
+    if (lightToggle) {
+      lightToggle.onchange = () => {
+        state.prefs.lightMode = lightToggle.checked;
+        saveState();
+        applyLightTheme();
+      };
+    }
+    applyLightTheme();
+
+    // Cross-tab Study Room BroadcastChannel sync (for Web/PWA multi-tab)
+    if (typeof BroadcastChannel !== 'undefined') {
+      const bc = new BroadcastChannel('studypost-rooms');
+      bc.onmessage = ev => {
+        if (!ev.data || ev.data.room !== state.activeRoomCode) return;
+        const r = getActiveRoom();
+        if (ev.data.kind === 'chat' && ev.data.msg) {
+          r.messages.push(ev.data.msg);
+          saveState();
+          renderChatMessages();
+        }
+      };
+      const chatForm = $('chatForm');
+      if (chatForm) {
+        chatForm.addEventListener('submit', () => {
+          const r = getActiveRoom();
+          const latest = r.messages[r.messages.length - 1];
+          if (latest) bc.postMessage({ room: r.code, kind: 'chat', msg: latest });
+        });
+      }
+    }
+
+    renderAllowlist();
+    syncBreakAndEmergencyUI();
+    setInterval(syncBreakAndEmergencyUI, 1000);
   }
 
   init();

@@ -423,6 +423,9 @@ window.AudioEngine = (function () {
     getTrack() { return TRACKS[currentTrackIndex]; },
     getTrackIndex() { return currentTrackIndex; },
     isPlaying() { return isPlaying; },
+    unlock() {
+      try { ensureContext(); } catch (e) {}
+    },
     play() {
       ensureContext();
       if (isPlaying) return;
