@@ -848,37 +848,41 @@
     <!-- Sign in with Gmail Modal (.exe / .apk / Linux) -->
     <div id="modal-gmail" class="modal-sheet hidden">
       <div class="modal-head">
-        <h3>Sign in with Gmail</h3>
+        <h3>Sign In / Sign Up</h3>
         <button class="modal-close" data-close="modal-gmail">✕</button>
       </div>
       <div class="modal-body">
         <div id="gmailSignedInCard" class="gmail-signed-card hidden">
           <div class="gmail-signed-email" id="gmailSignedEmail">you@gmail.com</div>
-          <div class="sub-text" id="gmailSignedType">Signed in • Linked to your StudyPaws profile</div>
+          <div class="sub-text" id="gmailSignedType">Signed in • Linked to your Study Post profile</div>
           <button type="button" class="mini-chip-btn" id="btnModalGmailSignOut" style="margin-top:8px;">Sign Out</button>
         </div>
-        <div class="form-group">
-          <label>Gmail Address (no password ever asked!)</label>
-          <input type="email" id="inputGmailEmail" placeholder="moonpie@gmail.com" autocomplete="email" />
+        <div id="savedAccountsWrap" class="hidden" style="margin-bottom:12px;">
+          <div class="micro-label" style="margin-bottom:6px;">SAVED ACCOUNTS ON THIS DEVICE</div>
+          <div id="savedAccountsList" style="display:flex;flex-direction:column;gap:6px;"></div>
         </div>
         <div class="form-group">
-          <label>Display Name (optional)</label>
-          <input type="text" id="inputGmailName" maxlength="20" placeholder="Moonpie" />
+          <label>Gmail or Email Address</label>
+          <input type="email" id="inputGmailEmail" placeholder="you@gmail.com" autocomplete="email" />
         </div>
-        <button type="button" class="btn-primary-full" id="btnConfirmQuickGmail">Continue with Gmail</button>
+        <div class="form-group">
+          <label>Display Name</label>
+          <input type="text" id="inputGmailName" maxlength="20" placeholder="Your Name" />
+        </div>
+        <button type="button" class="btn-primary-full" id="btnConfirmQuickGmail">Sign In / Create Account</button>
 
         <details class="oauth-details" id="gmailOauthSection">
-          <summary>Verified Google OAuth 2.0 (Optional — Desktop .exe / Linux)</summary>
+          <summary>Verified Google OAuth 2.0 (Web, PWA &amp; Desktop)</summary>
           <div class="form-group" style="margin-top:8px;">
-            <label>Google Cloud OAuth Desktop Client ID</label>
+            <label>Google Cloud OAuth Client ID</label>
             <input type="text" id="inputGoogleClientId" placeholder="123456-abc.apps.googleusercontent.com" />
           </div>
           <button type="button" class="gmail-signin-btn" id="btnStartGoogleOAuth" style="width:100%;">
             <span class="g-dot">G</span>
-            <span>Sign in via Google Browser</span>
+            <span>Continue with Google OAuth</span>
           </button>
           <p class="sub-text" style="margin-top:6px;line-height:1.35;">
-            StudyPaws never collects your Gmail password. Quick Sign-In links your email locally on .exe, .apk, and Linux. Verified Google OAuth opens Google's official consent screen using your own Client ID.
+            Study Post never asks for your Google password. Accounts are saved locally and synced with your Study Room &amp; Leaderboard.
           </p>
         </details>
       </div>

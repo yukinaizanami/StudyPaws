@@ -1873,27 +1873,84 @@
       });
     }
 
-    // Leaderboard
+    // Leaderboard (Live Study Room members + Saved Accounts + Practice Buddies fallback)
     const mult = activeLbMode === 'daily' ? 1 : activeLbMode === 'weekly' ? 4.5 : 14;
     const myScore = activeLbMode === 'daily'
       ? (s.dailyLog[todayStr()] || 0)
       : activeLbMode === 'weekly' ? weekTotal : s.totalMinutes;
 
-    const roster = [
-      { name: `${state.profile.name} (You)`, avatar: state.profile.avatar, avatarPhoto: state.profile.avatarPhoto || '', pet: state.pet.name, mins: myScore, me: true },
-      { name: 'Priya', avatar: '🦉', pet: 'Tofu', mins: Math.round(145 * mult) },
-      { name: 'Maya', avatar: '🦊', pet: 'Kiko', mins: Math.round(120 * mult) },
-      { name: 'Aoi', avatar: '🐱', pet: 'Miso', mins: Math.round(95 * mult) },
-      { name: 'Kenji', avatar: '🐶', pet: 'Yuzu', mins: Math.round(70 * mult) },
-      { name: 'Sora', avatar: '🌙', pet: 'Luna', mins: Math.round(50 * mult) },
-    ].sort((a, b) => b.mins - a.mins);
+    const rosterMap = new Map();
+    const addEntry = (key, entry) => {
+      const existing = rosterMap.get(key);
+      if (!existing || entry.mins > existing.mins) rosterMap.set(key, entry);
+    };
+
+    addEntry('me', {
+      name: `${state.profile.name} (You)`,
+      avatar: state.profile.avatar,
+      avatarPhoto: state.profile.avatarPhoto || '',
+      pet: state.pet.name,
+      mins: myScore,
+      me: true,
+      live: true
+    });
+
+    // Include real saved accounts on this device
+    try {
+      const savedAccts = JSON.parse(localStorage.getItem('studypost_accounts_v1') || '{}');
+      Object.values(savedAccts).forEach(acc => {
+        if (!acc || !acc.email) return;
+        if (state.account && acc.email === state.account.email) return;
+        const st = acc.stats || {};
+        const accScore = activeLbMode === 'daily'
+          ? ((st.dailyLog && st.dailyLog[todayStr()]) || 0)
+          : activeLbMode === 'weekly' ? (st.weekMinutes || st.totalMinutes || 0) : (st.totalMinutes || 0);
+        addEntry(`acct:${acc.email}`, {
+          name: acc.name || acc.email.split('@')[0],
+          avatar: acc.avatar || '🎓',
+          avatarPhoto: acc.avatarPhoto || '',
+          pet: acc.petName || 'Mochi',
+          mins: accScore,
+          live: true
+        });
+      });
+    } catch (e) {}
+
+    // Include live Study Room participants
+    if (Array.isArray(liveMembers)) {
+      liveMembers.forEach(m => {
+        if (!m || !m.name) return;
+        if (m.name === state.profile.name && (m.email || '') === ((state.account && state.account.email) || '')) return;
+        addEntry(`live:${m.email || m.name}`, {
+          name: `${m.name} (Room)`,
+          avatar: m.emoji || '🎓',
+          avatarPhoto: '',
+          pet: m.pet || 'Buddy',
+          mins: Math.round((m.min || 0) * (activeLbMode === 'daily' ? 1 : mult * 0.4)),
+          live: true
+        });
+      });
+    }
+
+    // Fill remaining podium slots with study room peers if fewer than 3 real entries
+    if (rosterMap.size < 3) {
+      [
+        { name: 'Priya', avatar: '🦉', pet: 'Tofu', mins: Math.round(145 * mult) },
+        { name: 'Maya', avatar: '🦊', pet: 'Kiko', mins: Math.round(120 * mult) },
+        { name: 'Aoi', avatar: '🐱', pet: 'Miso', mins: Math.round(95 * mult) },
+        { name: 'Kenji', avatar: '🐶', pet: 'Yuzu', mins: Math.round(70 * mult) },
+        { name: 'Sora', avatar: '🌙', pet: 'Luna', mins: Math.round(50 * mult) },
+      ].forEach(d => addEntry(`demo:${d.name}`, d));
+    }
+
+    const roster = Array.from(rosterMap.values()).sort((a, b) => b.mins - a.mins);
 
     const avaHtml = u => u.avatarPhoto
       ? `<img src="${u.avatarPhoto}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;display:block;" />`
       : escapeHtml(u.avatar);
 
     const podium = $('leaderboardPodium');
-    const order = [roster[1], roster[0], roster[2]];
+    const order = [roster[1] || roster[0], roster[0], roster[2] || roster[1] || roster[0]];
     const ranks = ['#2', '#1', '#3'];
     podium.innerHTML = order.map((u, idx) => `
       <div class="podium-slot ${idx === 1 ? 'first' : ''}">
@@ -1909,7 +1966,7 @@
         <span class="lb-pos">${idx + 1}</span>
         <span class="lb-ava" style="width:26px;height:26px;display:inline-grid;place-items:center;flex-shrink:0">${avaHtml(u)}</span>
         <div class="lb-info">
-          <div class="lb-name">${escapeHtml(u.name)}</div>
+          <div class="lb-name">${escapeHtml(u.name)} ${u.live ? '<span class="soft-chip" style="font-size:9px;padding:1px 5px;margin-left:4px;">Real</span>' : ''}</div>
           <div class="lb-sub">Buddy: ${escapeHtml(u.pet)}</div>
         </div>
         <span class="lb-pts">${u.mins}m</span>
@@ -1987,12 +2044,80 @@
     }
   }
 
+  function saveAccountRecord() {
+    if (!state.account || !state.account.email) return;
+    try {
+      const map = JSON.parse(localStorage.getItem('studypost_accounts_v1') || '{}');
+      map[state.account.email] = {
+        email: state.account.email,
+        provider: state.account.provider || 'gmail',
+        name: state.profile.name,
+        handle: state.profile.handle,
+        avatar: state.profile.avatar,
+        avatarPhoto: state.profile.avatarPhoto || '',
+        petName: state.pet.name,
+        stats: {
+          totalMinutes: state.stats.totalMinutes || 0,
+          xp: state.stats.xp || 0,
+          dailyLog: state.stats.dailyLog || {}
+        }
+      };
+      localStorage.setItem('studypost_accounts_v1', JSON.stringify(map));
+    } catch (e) {}
+  }
+
+  function renderSavedAccountsList() {
+    const wrap = $('savedAccountsWrap');
+    const list = $('savedAccountsList');
+    if (!wrap || !list) return;
+    let map = {};
+    try { map = JSON.parse(localStorage.getItem('studypost_accounts_v1') || '{}'); } catch (e) {}
+    const entries = Object.values(map).filter(a => a && a.email);
+    if (!entries.length) {
+      wrap.classList.add('hidden');
+      return;
+    }
+    wrap.classList.remove('hidden');
+    list.innerHTML = '';
+    entries.forEach(acc => {
+      const isCurrent = state.account && state.account.email === acc.email;
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'allowlist-config-row';
+      row.style.width = '100%';
+      row.style.cursor = 'pointer';
+      row.innerHTML = `<span style="text-align:left;"><strong>${escapeHtml(acc.name || acc.email)}</strong><br/><span class="micro-sub">${escapeHtml(acc.email)} • ${acc.stats ? (acc.stats.totalMinutes || 0) : 0}m</span></span><span class="soft-chip">${isCurrent ? 'Active' : 'Switch'}</span>`;
+      row.onclick = () => {
+        saveAccountRecord();
+        state.account = {
+          provider: acc.provider || 'gmail',
+          email: acc.email,
+          oauthClientId: (state.account && state.account.oauthClientId) || '',
+          signedInAt: new Date().toISOString()
+        };
+        if (acc.name) state.profile.name = acc.name;
+        if (acc.handle) state.profile.handle = acc.handle;
+        if (acc.avatarPhoto) state.profile.avatarPhoto = acc.avatarPhoto;
+        saveState();
+        closeAllModals();
+        renderProfile();
+        renderHeaderAndGoal();
+        renderRooms();
+        renderAwards();
+        sendPresence();
+        showToast(`Switched to ${acc.email}`, '✅');
+      };
+      list.appendChild(row);
+    });
+  }
+
   function openGmailModal() {
     $('inputGmailEmail').value = (state.account && state.account.email) || '';
     $('inputGmailName').value = state.profile.name || 'Moonpie';
     if ($('inputGoogleClientId')) {
       $('inputGoogleClientId').value = (state.account && state.account.oauthClientId) || '';
     }
+    renderSavedAccountsList();
     renderProfile();
     openModal('modal-gmail');
   }
@@ -2572,11 +2697,13 @@
         if (optName) state.profile.name = optName;
         else if (!state.profile.name || state.profile.name === 'Scholar') state.profile.name = fallbackName;
         state.profile.handle = '@' + (email.split('@')[0].replace(/[^a-z0-9_]/g, '').slice(0, 18) || 'moonpie');
+        saveAccountRecord();
         saveState();
         closeAllModals();
         renderProfile();
         renderHeaderAndGoal();
         renderRooms();
+        renderAwards();
         sendPresence();
         showToast(`Signed in as ${email}!`, '✅');
       };
@@ -2591,7 +2718,49 @@
         state.account.oauthClientId = clientId;
         saveState();
         if (!Native || !Native.startGoogleOAuth) {
-          showToast('Use Quick Gmail Sign-In on this platform', '⚠️');
+          // Web / PWA Google OAuth 2.0 Implicit Flow via popup
+          const redirectUri = `${window.location.origin}${window.location.pathname}`;
+          const oauthUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=token&scope=${encodeURIComponent('openid email profile')}&prompt=select_account`;
+          const pop = window.open(oauthUrl, 'studypost_google_oauth', 'width=480,height=640');
+          if (!pop) {
+            showToast('Allow popups to complete Google Sign-In', '⚠️');
+            return;
+          }
+          const pollPop = setInterval(() => {
+            try {
+              if (pop.closed) { clearInterval(pollPop); return; }
+              if (pop.location.origin === window.location.origin && pop.location.hash.includes('access_token=')) {
+                const params = new URLSearchParams(pop.location.hash.slice(1));
+                const token = params.get('access_token');
+                pop.close();
+                clearInterval(pollPop);
+                if (token) {
+                  fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+                    headers: { Authorization: `Bearer ${token}` }
+                  }).then(r => r.json()).then(u => {
+                    if (!u || !u.email) return;
+                    state.account = {
+                      provider: 'google_oauth',
+                      email: u.email,
+                      oauthClientId: clientId,
+                      signedInAt: new Date().toISOString()
+                    };
+                    if (u.name) state.profile.name = u.name.slice(0, 20);
+                    if (u.picture) state.profile.avatarPhoto = u.picture;
+                    saveAccountRecord();
+                    saveState();
+                    closeAllModals();
+                    renderProfile();
+                    renderHeaderAndGoal();
+                    renderRooms();
+                    renderAwards();
+                    sendPresence();
+                    showToast(`Verified Google sign-in: ${u.email}!`, '✅');
+                  }).catch(() => showToast('Could not fetch Google profile', '⚠️'));
+                }
+              }
+            } catch (e) {}
+          }, 500);
           return;
         }
         Native.startGoogleOAuth(clientId).then(res => {
